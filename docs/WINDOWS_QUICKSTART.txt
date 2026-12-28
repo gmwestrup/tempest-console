@@ -1,0 +1,31 @@
+TEMPEST CONSOLE - QUICK START (Windows)
+=======================================
+
+1. Keep this whole folder together, somewhere permanent
+   (for example C:\Tempest Console). Don't run it from inside the zip.
+
+2. Right-click  allow_firewall.bat  ->  Run as administrator   (once)
+   This lets Windows receive your Tempest hub's broadcasts (UDP port 50222).
+
+3. Double-click  TempestConsole.exe
+   Live readings appear within a minute. This PC must be on the same
+   network as the Tempest hub.
+
+4. Open the Settings tab and enter your Tempest Station ID and personal
+   access token (tempestwx.com -> Settings -> Data Authorizations).
+   That turns on the forecast and validated lightning.
+
+Optional
+--------
+* start_with_windows.bat  - run Tempest Console in the background every
+  time you sign in (keeps recording and uploading without a window).
+* Web Feed tab   - upload website files (including Weather Display-format
+  files for Saratoga template sites) by FTP.
+* Networks tab   - send readings to Weather Underground, CWOP, Windy,
+  AWEKAS, PWSweather, OpenWeatherMap, Weathercloud, MeteoMap, Met Office WOW.
+
+Your settings and history are kept in %APPDATA%\TempestConsole, so
+replacing this folder with a newer version keeps everything.
+Back up weather.db in that folder - it holds all your history.
+
+Full documentation: see the project's GitHub page (docs folder).

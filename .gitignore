@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Windows build output (made by windows/build.bat)
+build/
+dist/
+*.spec
+build_log.txt
+
+# Data the app creates - never source-controlled
+# (it lives in %APPDATA%\TempestConsole or the Docker /data volume, but just in case)
+weather.db
+weather.db-*
+config.json
+/data/
+/website/
+/wd_templates/
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Local override files
+docker/docker-compose.override.yml
+docker/docker-compose.local.yml

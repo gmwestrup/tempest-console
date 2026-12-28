@@ -1,0 +1,21 @@
+# Tempest Console with Docker Compose.
+#   docker compose -f docker/docker-compose.yml up -d
+# Then open http://<this-machine>:8650
+#
+# "network_mode: host" is required: the Tempest hub announces its readings by UDP
+# broadcast on the local network, and broadcasts don't reach a container's private
+# network. (Host networking works on Linux hosts such as most NAS boxes; it does not
+# work in Docker Desktop on Windows/macOS - use the Windows edition there.)
+services:
+  tempest-console:
+    image: ghcr.io/OWNER/tempest-console:latest   # replace OWNER with the GitHub user that publishes it
+    # build:                                      # ...or build it yourself from this repository
+    #   context: ..
+    #   dockerfile: docker/Dockerfile
+    container_name: tempest-console
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - TZ=America/Chicago          # your time zone - daily totals and reports reset at local midnight
+    volumes:
+      - ./data:/data                # settings, weather.db (all history), website files, logs

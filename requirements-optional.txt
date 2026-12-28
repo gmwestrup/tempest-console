@@ -1,0 +1,5 @@
+# Optional extras. The app works without them:
+#   pywebview - its own app window (otherwise opens in your browser)
+#   ephem     - precise moon rise/set and moon phase times
+pywebview>=5.0
+ephem>=4.1

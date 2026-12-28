@@ -1,0 +1,165 @@
+name: Release
+
+# Automatic releases.
+#   python tools/bump_version.py X.Y.Z   (sets tempest_console/__init__.py and rolls CHANGELOG.md)
+#   commit + push to main  ->  this workflow:
+#     1. reads the version and stops if a RELEASE vX.Y.Z already exists (a bare tag doesn't count),
+#     2. runs the tests,
+#     3. builds the Windows program (TempestConsole.exe) on a Windows runner,
+#     4. builds the zips:  tempest-console-windows-vX.Y.Z.zip  (ready-to-run program)
+#                          tempest-console-docker-vX.Y.Z.zip   (Docker / NAS files)
+#                          tempest-console-github-vX.Y.Z.zip   (whole repository)
+#        - every zip opens into a folder named just "tempest-console",
+#     5. creates the GitHub Release + tag vX.Y.Z with the zips attached, notes from CHANGELOG.md,
+#     6. starts the Docker image publish for the tag (ghcr.io/<owner>/tempest-console:X.Y.Z).
+#   Ordinary pushes that don't change the version do nothing. Run it by hand from the Actions tab.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tempest_console/__init__.py"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      exists: ${{ steps.v.outputs.exists }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version
+        id: v
+        run: |
+          V=$(sed -nE 's/^__version__ = "([^"]+)".*/\1/p' tempest_console/__init__.py)
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::__version__ '$V' is not X.Y.Z"; exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "Release v$V already exists - nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"; echo "Will create release v$V"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.v.outputs.exists == 'false'
+        with:
+          python-version: "3.12"
+
+      - name: Test before releasing
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          pip install -r requirements.txt ephem pytest
+          python -m pytest -q tests
+
+  windows-exe:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        shell: bash
+        run: pip install -r requirements.txt -r requirements-optional.txt pyinstaller
+
+      - name: Build TempestConsole.exe
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name TempestConsole \
+            --icon "windows/TempestConsole.ico" \
+            --add-data "tempest_console/templates;tempest_console/templates" \
+            --add-data "tempest_console/static;tempest_console/static" \
+            --add-data "tempest_console/wd/templates;tempest_console/wd/templates" \
+            --add-data "tempest_console/wd/wd_tag_samples.json;tempest_console/wd" \
+            --hidden-import plyer.platforms.win.notification \
+            --hidden-import ephem \
+            run_console.py
+
+      - name: Assemble the Windows zip
+        shell: bash
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          mkdir -p work out
+          cp -r dist/TempestConsole work/tempest-console
+          cp windows/allow_firewall.bat windows/start_with_windows.bat work/tempest-console/
+          cp CHANGELOG.md LICENSE NOTICE.md work/tempest-console/
+          cp docs/WINDOWS_QUICKSTART.txt "work/tempest-console/READ ME FIRST.txt"
+          cd work && 7z a -tzip -bso0 "../out/tempest-console-windows-v$V.zip" tempest-console
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: out/*.zip
+
+  release:
+    needs: [prepare, windows-exe]
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-zip
+          path: dist
+
+      - name: Build the Docker and source zips
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          mkdir -p work/tempest-console
+          cp -r docker/. work/tempest-console/
+          cp CHANGELOG.md LICENSE SECURITY.md work/tempest-console/
+          (cd work && zip -qr "../dist/tempest-console-docker-v$V.zip" tempest-console)
+          git archive --format=zip --prefix="tempest-console/" -o "dist/tempest-console-github-v$V.zip" HEAD
+          ls -l dist
+
+      - name: Write the release notes
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          awk -v h="## [$V]" 'index($0,h)==1{p=1;next} /^## \[/{p=0} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Tempest Console v$V" > notes.md
+          {
+            echo ""
+            echo "---"
+            echo "**Downloads**"
+            echo "- \`tempest-console-windows-v$V.zip\` - the ready-to-run Windows program. Unzip, run \`allow_firewall.bat\` once as administrator, then \`TempestConsole.exe\`."
+            echo "- \`tempest-console-docker-v$V.zip\` - Dockerfile and compose file for a NAS or other Linux host."
+            echo "- \`tempest-console-github-v$V.zip\` - the complete source code."
+            echo ""
+            echo "**Docker image:** \`ghcr.io/${{ github.repository_owner }}/tempest-console:$V\`"
+          } >> notes.md
+
+      - name: Create the release
+        run: |
+          V="${{ needs.prepare.outputs.version }}"
+          gh release create "v$V" dist/*.zip --title "Tempest Console v$V" \
+            --notes-file notes.md --target "$GITHUB_SHA"
+
+      - name: Publish the versioned Docker image
+        run: gh workflow run docker-publish.yml --ref "v${{ needs.prepare.outputs.version }}"

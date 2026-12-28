@@ -1,0 +1,7 @@
+* text=auto
+*.bat text eol=crlf
+*.py text eol=lf
+*.png binary
+*.gif binary
+*.ico binary
+tempest_console/wd/templates/testtags.txt text eol=crlf
