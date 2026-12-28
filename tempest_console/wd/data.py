@@ -87,6 +87,12 @@ class WDData:
             d += dt.timedelta(days=1)
         return out
 
+    def invalidate_range(self, d0, d1):
+        """Forget cached summaries for dates d0..d1 (after history was added)."""
+        for k in [k for k in self._cache if k[0] == "day" and d0 <= k[1] <= d1]:
+            del self._cache[k]
+        self.store.clear_daily_range(d0.isoformat(), d1.isoformat())
+
     def invalidate(self, from_date=None):
         self._cache.clear()
         self.store.clear_daily(from_date.isoformat() if from_date else None)

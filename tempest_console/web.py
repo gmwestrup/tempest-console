@@ -14,7 +14,7 @@ from .feeds import MIN_INTERVAL, flatten, render as render_template_text
 from .store import local_midnight
 
 MASK = "********"
-SECRET_PATHS = [("station", "api_token")]
+SECRET_PATHS = [("station", "api_token"), ("push", "ntfy_token"), ("push", "webhook_url")]
 
 
 def create_app(engine, feeds, publisher=None, importer=None, services=None):
@@ -75,6 +75,27 @@ def create_app(engine, feeds, publisher=None, importer=None, services=None):
     @app.route("/api/status")
     def status():
         return jsonify(engine.status())
+
+    @app.route("/api/nws")
+    def nws_alerts():
+        return jsonify(engine.nws.display())
+
+    @app.route("/api/sync/status")
+    def sync_status():
+        return jsonify(engine.sync.status())
+
+    @app.route("/api/push/test", methods=["POST"])
+    def push_test():
+        local_only()
+        p = engine.pusher
+        if not p.conf.get("enabled"):
+            return jsonify({"ok": False, "message": "Turn on 'Send alerts to my phone' and save first."})
+        if not p.channels():
+            return jsonify({"ok": False, "message": "Enter an ntfy topic or a webhook URL and save first."})
+        res = p.send(f"{cfg['station']['name']}: test alert",
+                     "If you can read this, Tempest Console can reach you.", "info", wait=True)
+        ok = all(v == "ok" for v in res.values())
+        return jsonify({"ok": ok, "message": "; ".join(f"{k}: {v}" for k, v in res.items())})
 
     @app.route("/api/events")
     def events():
@@ -169,7 +190,7 @@ def create_app(engine, feeds, publisher=None, importer=None, services=None):
     def masked_settings():
         data = copy.deepcopy(cfg.data)
         for a, b in SECRET_PATHS:
-            if data[a].get(b):
+            if (data.get(a) or {}).get(b):
                 data[a][b] = MASK
         from .services import BY_KEY
         for key, sc in (data.get("services") or {}).items():
@@ -193,8 +214,8 @@ def create_app(engine, feeds, publisher=None, importer=None, services=None):
         new = request.get_json(force=True)
         old = cfg.data
         for a, b in SECRET_PATHS:
-            if new.get(a, {}).get(b) == MASK:
-                new[a][b] = old[a].get(b, "")
+            if (new.get(a) or {}).get(b) == MASK:
+                new[a][b] = (old.get(a) or {}).get(b, "")
         old_feeds = {f.get("name"): f for f in old.get("feeds", [])}
         old_list = old.get("feeds", [])
         for i, f in enumerate(new.get("feeds", []) or []):

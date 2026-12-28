@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS events (
     time INTEGER, kind TEXT, detail TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_events_time ON events(time);
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY, value TEXT
+);
 CREATE TABLE IF NOT EXISTS daily (
     date TEXT PRIMARY KEY, data TEXT
 );
@@ -68,6 +71,43 @@ class Store:
                 f"INSERT OR REPLACE INTO obs ({','.join(OBS_COLS)}) VALUES ({','.join('?' * len(OBS_COLS))})",
                 [[r.get(c) for c in OBS_COLS] for r in rows])
             self.conn.commit()
+
+    def merge_obs(self, rows, replace=False):
+        """Add observations from another source without double-counting a minute.
+
+        The cloud and the local listener can record the same minute with
+        timestamps a few seconds apart, so 'the same minute' means within 30 s.
+        replace=False: keep what's already here, only fill missing minutes.
+        replace=True:  the cloud row wins; nearby local rows are removed first.
+        Returns the number of rows written."""
+        written = 0
+        cols = ",".join(OBS_COLS)
+        marks = ",".join("?" * len(OBS_COLS))
+        with self._lock:
+            cur = self.conn.cursor()
+            for r in rows:
+                t = r.get("time")
+                if not t:
+                    continue
+                near = cur.execute("SELECT time FROM obs WHERE time BETWEEN ? AND ?",
+                                   (t - 30, t + 30)).fetchall()
+                if near and not replace:
+                    continue
+                if near:
+                    cur.execute("DELETE FROM obs WHERE time BETWEEN ? AND ?", (t - 30, t + 30))
+                cur.execute(f"INSERT OR REPLACE INTO obs ({cols}) VALUES ({marks})",
+                            [r.get(c) for c in OBS_COLS])
+                written += 1
+            self.conn.commit()
+        return written
+
+    def times_between(self, start, end):
+        with self._lock:
+            return [t for (t,) in self.conn.execute(
+                "SELECT time FROM obs WHERE time >= ? AND time < ? ORDER BY time", (start, end))]
+
+    def clear_daily_range(self, from_iso, to_iso):
+        self._x("DELETE FROM daily WHERE date >= ? AND date <= ?", (from_iso, to_iso))
 
     def replace_lightning(self, start, end, cloud):
         """cloud: {minute_number: (count, distance)} validated by WeatherFlow.
@@ -189,6 +229,16 @@ class Store:
         r = self._q("SELECT time, strike_dist AS distance FROM obs WHERE strike_count > 0 "
                     "ORDER BY time DESC LIMIT 1")
         return r[0] if r else None
+
+    def meta_get(self, key, default=None):
+        r = self._q("SELECT value FROM meta WHERE key = ?", (key,))
+        return r[0]["value"] if r else default
+
+    def meta_set(self, key, value):
+        if value is None:
+            self._x("DELETE FROM meta WHERE key = ?", (key,))
+        else:
+            self._x("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, str(value)))
 
     def get_daily(self, date_iso):
         r = self._q("SELECT data FROM daily WHERE date = ?", (date_iso,))

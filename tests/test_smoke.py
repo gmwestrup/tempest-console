@@ -182,13 +182,129 @@ def test_network_upload_formats():
     assert "3946.80N/08939.00W_" in packet, packet
 
 
+# ------------------------------------------------------------- v1.1 features --
+def test_merge_never_double_counts():
+    eng = app()["eng"]
+    t0 = int(dt.datetime(2019, 6, 1, 12, 0, 7).timestamp())        # local reading at :07
+    eng.store.add_obs({"time": t0, "serial": "local", "temp": 20, "rain_1min": 1.0})
+    cloud = [{"time": t0 + 5, "temp": 21, "rain_1min": 1.0},       # same minute, 5 s later
+             {"time": t0 + 60, "temp": 21, "rain_1min": 0.5}]       # a missing minute
+    assert eng.store.merge_obs(cloud, replace=False) == 1
+    assert abs(eng.store.rain_between(t0 - 60, t0 + 120) - 1.5) < 1e-9
+    assert eng.store.merge_obs(cloud, replace=True) == 2           # 'Fill from cloud' wins
+    assert abs(eng.store.rain_between(t0 - 60, t0 + 120) - 1.5) < 1e-9
+
+
+def test_cloud_catch_up_fills_gaps_only():
+    from tempest_console.cloudsync import CloudSync
+    eng = app()["eng"]
+    eng.cfg.data["station"].update(station_id="1", api_token="tok", device_id=7)
+    sync = CloudSync(eng)
+    now = int(time.time()) // 60 * 60
+    # make a 20-minute hole in the recent data
+    with eng.store._lock:
+        eng.store.conn.execute("DELETE FROM obs WHERE time > ? AND time < ?", (now - 3600, now - 2400))
+        eng.store.conn.commit()
+    holes = sync.gaps(now)
+    assert any(b - a >= 1100 for a, b in holes), holes
+    before = len(eng.store.times_between(now - 4000, now))
+
+    def fake_get(url, params=None, timeout=None):
+        a, b = params["time_start"], params["time_end"]
+        obs = [[t, 1, 2, 3, 90, 3, 1000, 15, 60, 100, 1, 50, 0, 0, 0, 0, 2.6, 1] for t in range(a - a % 60 + 60, b, 60)]
+        return mock.Mock(status_code=200, ok=True, raise_for_status=lambda: None, json=lambda: {"obs": obs})
+
+    with mock.patch("requests.get", side_effect=fake_get), mock.patch("time.sleep"):
+        added = sync.catch_up(now)
+    after = len(eng.store.times_between(now - 4000, now))
+    assert after - before >= 18 and added >= after - before   # the hole is filled (plus any older gaps)
+    with mock.patch("requests.get", side_effect=fake_get), mock.patch("time.sleep"):
+        passes = 0
+        while sync.catch_up(now):                            # 20 gaps per pass; repeat until done
+            passes += 1
+            assert passes < 50
+        assert sync.gaps(now) == []                          # nothing left to fill
+    eng.cfg.data["station"].update(station_id="", api_token="")
+
+
+def test_backfill_walks_back_to_registration():
+    from tempest_console.cloudsync import CloudSync
+    eng = app()["eng"]
+    eng.cfg.data["station"].update(station_id="1", api_token="tok", device_id=7)
+    for k in ("backfill_cursor", "backfill_done", "station_created"):
+        eng.store.meta_set(k, None)
+    first = eng.store.first_time()
+    created = first - 2 * 86400 - 3600                        # registered ~2 days before our data
+
+    def fake_get(url, params=None, timeout=None):
+        if "/stations/" in url:
+            body = {"stations": [{"created_epoch": created, "devices": [{"device_id": 7, "device_type": "ST"}]}]}
+        else:
+            a, b = params["time_start"], params["time_end"]
+            body = {"obs": [[t, 1, 2, 3, 90, 3, 1000, 15, 60, 100, 1, 50, 0, 0, 0, 0, 2.6, 1]
+                            for t in range(a - a % 3600 + 3600, b, 3600)]}
+        return mock.Mock(status_code=200, raise_for_status=lambda: None, json=lambda: body)
+
+    sync = CloudSync(eng)
+    with mock.patch("requests.get", side_effect=fake_get):
+        steps = 0
+        while sync.backfill_step():
+            steps += 1
+            assert steps < 10
+    assert steps == 3 and sync.status()["backfill_done"]
+    assert eng.store.first_time() < first and eng.store.first_time() >= created
+    eng.cfg.data["station"].update(station_id="", api_token="")
+
+
+def test_nws_parse_and_announce_once():
+    from tempest_console.nws import NWSAlerts, parse
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)).isoformat()
+    past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)).isoformat()
+    feed = {"features": [
+        {"properties": {"id": "a1", "event": "Tornado Warning", "severity": "Extreme", "status": "Actual",
+                        "headline": "Tornado Warning until 3 PM", "ends": future, "instruction": "Take shelter now."}},
+        {"properties": {"id": "a2", "event": "Wind Advisory", "severity": "Moderate", "status": "Actual", "ends": future}},
+        {"properties": {"id": "a3", "event": "Old Warning", "severity": "Severe", "status": "Actual", "ends": past}},
+        {"properties": {"id": "a4", "event": "Test", "severity": "Severe", "status": "Test", "ends": future}}]}
+    alerts = parse(feed)
+    assert [a["id"] for a in alerts] == ["a1", "a2"]
+    eng = app()["eng"]
+    eng.cfg.data["station"].update(latitude=39.78, longitude=-89.65)
+    n = NWSAlerts(eng)
+    sent = []
+    with mock.patch("requests.get", return_value=mock.Mock(status_code=200, raise_for_status=lambda: None, json=lambda: feed)), \
+            mock.patch.object(eng, "_alert", side_effect=lambda *a, **k: sent.append(a[1])):
+        n.refresh()
+        n.refresh()
+        NWSAlerts(eng).refresh()                              # a restart must not repeat it
+    assert sent == ["Tornado Warning"]                        # once, and Moderate not pushed
+    assert n.headline_tag() == "TORNADO WARNING"
+
+
+def test_push_message_shapes():
+    from tempest_console.push import Pusher, webhook_request
+    assert "content" in webhook_request("https://discord.com/api/webhooks/1/x", "T", "B", "alert")
+    assert "text" in webhook_request("https://api.telegram.org/bot1:x/sendMessage?chat_id=5", "T", "B", "alert")
+    assert webhook_request("https://example.test/hook", "T", "B", "alert")["title"] == "T"
+    cfg = Config()
+    cfg.data["push"] = {"enabled": True, "ntfy_server": "https://ntfy.example", "ntfy_topic": "topic",
+                        "ntfy_token": "", "webhook_url": "https://example.test/hook"}
+    posts = []
+    with mock.patch("requests.post", side_effect=lambda url, **k: posts.append((url, k.get("json"))) or mock.Mock(ok=True)):
+        res = Pusher(cfg).send("Station: Tornado Warning", "Take shelter", "Extreme", wait=True)
+    assert res == {"ntfy": "ok", "webhook": "ok"}
+    assert posts[0][0] == "https://ntfy.example" and posts[0][1]["priority"] == 5
+    for url, body in posts:
+        assert "tok" not in str(body)
+
+
 # ---------------------------------------------------------------- web app --
 def test_web_endpoints():
     c = app()["client"]
     assert c.get("/").status_code == 200
     for url in ("/api/current", "/api/history?range=24h", "/api/report/month", "/api/report/year",
                 "/api/events", "/api/status", "/api/settings", "/api/services", "/api/wd/status",
-                "/api/forecast", "/api/tags"):
+                "/api/forecast", "/api/tags", "/api/nws", "/api/sync/status"):
         r = c.get(url)
         assert r.status_code == 200, url
 

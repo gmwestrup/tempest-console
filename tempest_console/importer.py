@@ -2,11 +2,13 @@
 
 1. Weather Display logs (logfiles\\MYYYYlg.txt + MYYYYvantagelog.txt): one row per
    minute, in WD's display units (taken from Settings, e.g. F, inHg, mph, in). Re-running is safe:
-   rows are keyed by time and simply replaced, so on switch-over day the newest
-   WD logs can be imported again to close the gap.
+   minutes already in the database are kept and only missing minutes are added,
+   so on switch-over day the newest WD logs can be imported again to close the gap
+   without counting any rain twice.
 
 2. Tempest cloud (REST API): one-minute observations straight from the Tempest
-   account. Used to recover data WD didn't capture (e.g. rain since Sept 2026).
+   account. 'Fill from Tempest cloud' replaces the chosen days with them (for
+   data the old software got wrong, e.g. missed rain).
 """
 import datetime as dt
 import logging
@@ -30,6 +32,23 @@ def station_pressure(slp_mb, elev_m, temp_c):
         return slp_mb
     t = 15.0 if temp_c is None else temp_c
     return slp_mb * (1 - (0.0065 * elev_m) / (t + 0.0065 * elev_m + 273.15)) ** 5.257
+
+
+CLOUD_FIELDS = ["time", "wind_lull", "wind_avg", "wind_gust", "wind_dir", "wind_interval",
+                "pressure", "temp", "humidity", "lux", "uv", "solar", "rain_1min", "precip_type",
+                "strike_dist", "strike_count", "battery", "report_interval"]
+
+
+def cloud_rows(data):
+    """Rows from a /observations/device response (same layout as obs_st)."""
+    rows = []
+    for ob in (data or {}).get("obs") or []:
+        if not ob or not ob[0]:
+            continue
+        rec = dict(zip(CLOUD_FIELDS, ob))
+        rec["serial"] = "cloud"
+        rows.append(rec)
+    return rows
 
 
 class Importer:
@@ -94,7 +113,8 @@ class Importer:
                         "precip_type": 1 if inc > 0 else 0,
                         "strike_dist": None, "strike_count": 0, "battery": None,
                     })
-            self.engine.store.bulk_obs(rows)
+            # Minutes already recorded (e.g. by this app) are kept: never double-count rain
+            self.engine.store.merge_obs(rows, replace=False)
             if rows:
                 d0 = dt.date.fromtimestamp(rows[0]["time"])
                 first_day = min(first_day, d0) if first_day else d0
@@ -153,15 +173,8 @@ class Importer:
                 time.sleep(30)
                 continue
             r.raise_for_status()
-            rows = []
-            for ob in r.json().get("obs") or []:
-                rec = dict(zip(["time", "wind_lull", "wind_avg", "wind_gust", "wind_dir",
-                                "wind_interval", "pressure", "temp", "humidity", "lux", "uv",
-                                "solar", "rain_1min", "precip_type", "strike_dist",
-                                "strike_count", "battery", "report_interval"], ob))
-                rec["serial"] = "cloud"
-                rows.append(rec)
-            self.engine.store.bulk_obs(rows)
+            rows = cloud_rows(r.json())
+            self.engine.store.merge_obs(rows, replace=True)
             self.status["done"] += 1
             d += dt.timedelta(days=1)
             time.sleep(0.7)   # stay well under the API rate limit

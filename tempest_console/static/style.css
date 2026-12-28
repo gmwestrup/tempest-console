@@ -227,3 +227,14 @@ select, input, textarea {
 .net.on { border-color: #2e5a3f; }
 
 .brand .ver { font-size: 11px; color: var(--muted); font-weight: 400; }
+
+.nws-bar { display: flex; flex-direction: column; }
+.nws-item { padding: 9px 20px; border-bottom: 1px solid rgba(0,0,0,.35); cursor: pointer; display: flex; gap: 12px; align-items: baseline; }
+.nws-item b { white-space: nowrap; }
+.nws-item .nws-head { color: var(--text); opacity: .9; font-size: 13px; }
+.nws-item.Extreme { background: #6b0f1a; }
+.nws-item.Severe { background: #7a2a12; }
+.nws-item.Moderate { background: #6a5410; }
+.nws-item.Minor, .nws-item.Unknown { background: #24384f; }
+.nws-detail { padding: 10px 20px 14px; background: var(--panel); border-bottom: 1px solid var(--line); white-space: pre-wrap; font-size: 13px; max-height: 50vh; overflow: auto; }
+.nws-detail .muted { display: block; margin-bottom: 6px; }

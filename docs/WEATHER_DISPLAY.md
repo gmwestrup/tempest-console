@@ -87,7 +87,9 @@ You can run both programs side by side. Nothing is uploaded until you tick
 6. **Switch.**
    - Turn off FTP in Weather Display, or close it.
    - Run **Settings → Import Weather Display logs** once more to pick up the
-     final days.
+     final days. Minutes Tempest Console already recorded are kept, so
+     nothing is counted twice. With **Automatically fill history** on, any
+     remaining gaps fill in from the Tempest cloud by themselves.
    - Tick **Upload to website** and **Save**.
    - Click **Send all now** and **Send yesterday's files**, then check
      the site.

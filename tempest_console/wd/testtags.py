@@ -575,6 +575,7 @@ class TestTags:
             g[f"avtemp{mn}now"] = (lambda now_=now_: T(now_()))
             g[f"avrain{mn}"] = (lambda lt=lt: R(lt(what="rain") or 0))
             g[f"nowrain{mn}"] = (lambda now_=now_: R(now_(what="rain") or 0))
+        g["NOAAEvent"] = lambda: self.engine.nws.headline_tag()
         # ---- astronomy
         g.update(self.astro_getters(lat, lon, elev))
         return g

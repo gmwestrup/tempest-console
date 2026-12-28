@@ -5,7 +5,7 @@
 <h1 align="center">Tempest Console</h1>
 
 <p align="center">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-4CC2FF">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-4CC2FF">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-4CC2FF">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-1B2733">
   <img alt="Windows" src="https://img.shields.io/badge/windows-supported-1B2733">
@@ -38,7 +38,13 @@ jobs for **one** station, the Tempest, and nothing else:
   PWSweather, CWOP, AWEKAS, Windy, OpenWeatherMap, Weathercloud, MeteoMap,
   Met Office WOW, or any other site through a custom URL.
 - **Alerts.** Nearby lightning, high gusts, freezing or hot temperatures and
-  heavy rain, as Windows pop-ups and dashboard banners.
+  heavy rain, as Windows pop-ups and dashboard banners, and on your phone
+  through the free ntfy app, Discord or Telegram.
+- **Weather warnings.** US National Weather Service watches and warnings for
+  your location, as a banner and a phone alert.
+- **No gaps.** If the PC was off, the missing minutes are filled in from your
+  Tempest account automatically, and history is filled back to the day the
+  station was registered.
 
 It runs as a Windows program or as a Docker container on a NAS, Raspberry Pi
 or other Linux box.
@@ -63,7 +69,8 @@ or other Linux box.
 3. If you add a Tempest **access token**, Tempest Console also uses
    WeatherFlow's cloud. That gives you the forecast and **validated
    lightning**, because the hub's raw lightning includes false strikes from
-   electrical interference. It can also fill gaps in your history.
+   electrical interference. It also fills any gaps in your history from
+   your Tempest account automatically.
 4. On schedules you choose, it builds your website files and FTPs them, and
    sends your readings to each weather network you turn on.
 
@@ -80,6 +87,10 @@ The full explanation is in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
 A Weather Display-style graph drawn by Tempest Console for a Saratoga site:
 
 <img src="docs/images/wd-24hour-graph.png" alt="24 hour graph" width="300">
+
+| **Weather warnings banner** | **Phone alerts & automatic history** |
+|---|---|
+| ![NWS warnings](docs/images/nws-banner.png) | ![Alert settings](docs/images/settings-alerts.png) |
 
 ## Getting started
 

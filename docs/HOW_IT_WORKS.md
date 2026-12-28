@@ -156,9 +156,43 @@ Details and the switch-over procedure are in
 - **Tempest cloud history**, one day per request, which replaces those
   minutes with WeatherFlow's quality-checked data.
 
-Both replace rows by timestamp, so re-running an import is always safe.
+A Weather Display import only adds minutes that aren't already stored
+(a reading within 30 seconds counts as the same minute), so re-running it
+never counts rain twice. A Tempest cloud import replaces those minutes with
+the cloud's data.
 
-## 9. Files in the repository
+### Automatic sync
+
+`cloudsync.py` runs when **Automatically fill history** is on and the station
+ID and token are set:
+
+- **Catch-up**, every 15 minutes: looks for gaps longer than 5 minutes in the
+  last 7 days (including from the newest reading to now) and fetches only
+  those minutes from the Tempest cloud.
+- **Backfill**: works backwards one day at a time, a few seconds apart, from
+  the oldest stored reading to the day the station was registered (or the
+  "keep history" limit). Its progress is saved, so it picks up where it left
+  off after a restart.
+
+## 9. Phone alerts and NWS warnings
+
+Every alert goes through one place in `engine.py`. From there it becomes a
+dashboard banner, a Windows pop-up and, if turned on, a phone message
+(`push.py`):
+
+- **ntfy**: posted as JSON to the ntfy server (ntfy.sh or your own) on your
+  topic, with a priority that matches the alert.
+- **Webhook**: Discord and Telegram URLs are recognized and get the format
+  they expect; any other URL gets a JSON POST with title, body, category and
+  time.
+
+`nws.py` asks `api.weather.gov` every 5 minutes for active alerts at the
+station's latitude/longitude. Test, cancelled and expired messages are
+dropped. Warnings at or above the chosen severity become alerts (once each,
+remembered across restarts); the rest only appear in the banner and the
+Events tab.
+
+## 10. Files in the repository
 
 ```
 tempest_console/

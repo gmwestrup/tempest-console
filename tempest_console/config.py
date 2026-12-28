@@ -49,6 +49,18 @@ DEFAULTS = {
     },
     "history": {
         "keep_days": 0,            # 0 = keep forever
+        "auto_sync": True,         # fill history from the Tempest cloud automatically
+    },
+    "push": {
+        "enabled": False,          # send alerts to a phone / chat
+        "ntfy_server": "https://ntfy.sh",
+        "ntfy_topic": "",
+        "ntfy_token": "",
+        "webhook_url": "",         # Discord / Telegram / any URL accepting a JSON POST
+    },
+    "nws": {
+        "enabled": True,           # US National Weather Service watches & warnings
+        "notify_min_severity": "Severe",   # Extreme | Severe | Moderate | Minor
     },
     "feeds": [
         # Each feed: {"name", "enabled", "template", "output_name",

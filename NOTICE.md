@@ -31,6 +31,15 @@ approximate moon times.
 | `tempest_console/static/vendor/chart.umd.min.js` | [Chart.js](https://www.chartjs.org) | MIT |
 | `tempest_console/wd/templates/testtags.txt` | Saratoga Weather Website Templates, Weather Display plugin, by Ken True ([saratoga-weather.org](https://saratoga-weather.org/wxtemplates/)) | Free template distributed for use with weather-station websites. Its header lists credits for contributed tags. |
 
+## Ideas
+
+Automatic history sync, phone alerts and NWS warnings were inspired by
+[StormDesk](https://github.com/d4vid87/stormdesk) by d4vid87 (MIT License).
+No StormDesk code is included.
+
+NWS alerts come from the US National Weather Service API (api.weather.gov),
+a public US government service.
+
 ## Trademarks and affiliation
 
 Tempest and WeatherFlow are trademarks of WeatherFlow-Tempest, Inc. Weather

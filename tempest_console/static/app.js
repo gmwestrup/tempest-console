@@ -198,6 +198,7 @@ function connectStream() {
     else if (m.type === "status") { renderStatus(m.data); }
     else if (m.type === "forecast") { renderForecast(m.data); }
     else if (m.type === "alert") { showAlert(m.data); }
+    else if (m.type === "nws") { renderNws(m.data); }
     else if (m.type === "strike") { refreshCurrent(); }
   };
   es.onerror = () => { $("connDot").className = "dot off"; setText("connText", "Reconnecting to app…"); };
@@ -329,6 +330,7 @@ const getPath = (o, p) => p.split(".").reduce((a, k) => a?.[k], o);
 const setPath = (o, p, v) => { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => a = a[k] ??= {}); a[ks.at(-1)] = v; };
 async function loadSettings() {
   settingsData = await (await api("/api/settings")).json();
+  loadSettingsStatus();
   $("settingsForm").querySelectorAll("[name]").forEach(el => {
     const v = getPath(settingsData, el.name);
     if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
@@ -551,3 +553,47 @@ async function refreshNetStatus() {
   if (!document.activeElement || !$("netList").contains(document.activeElement)) loadNetworks();
   else netTimer = setTimeout(refreshNetStatus, 30000);
 }
+
+// ------------------------------------------------------------ NWS warnings
+let nwsOpen = null;
+function renderNws(d) {
+  const bar = $("nwsBar");
+  const list = (d && d.alerts) || [];
+  if (!list.length) { bar.classList.add("hidden"); bar.innerHTML = ""; return; }
+  const when = (iso) => iso ? new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+  bar.innerHTML = list.map((a, i) => `
+    <div class="nws-item ${esc(a.severity)}" data-i="${i}"><b>⚠ ${esc(a.event)}</b><span class="nws-head">${esc(a.ends ? "until " + when(a.ends) : "")} · ${esc(a.severity)}</span></div>
+    ${nwsOpen === a.id ? `<div class="nws-detail"><span class="muted">${esc(a.sender)} · ${esc(a.area)}</span><b>${esc(a.headline)}</b>\n\n${esc(a.description)}${a.instruction ? "\n\n" + esc(a.instruction) : ""}</div>` : ""}`).join("");
+  bar.classList.remove("hidden");
+  bar.querySelectorAll(".nws-item").forEach(el => el.addEventListener("click", () => {
+    const a = list[+el.dataset.i]; nwsOpen = nwsOpen === a.id ? null : a.id; renderNws(d);
+  }));
+}
+async function loadNws() { try { renderNws(await (await api("/api/nws")).json()); } catch (e) { } }
+setInterval(loadNws, 5 * 60 * 1000);
+loadNws();
+
+// ------------------------------------------------------------ settings status lines
+async function loadSettingsStatus() {
+  try {
+    const n = await (await api("/api/nws")).json();
+    setHtml("nwsStatus", !n.enabled ? '<span class="muted">Off, or latitude/longitude not set yet.</span>'
+      : n.error ? `<span class="bad">✖ ${esc(n.error)}</span>`
+      : `<span class="ok">✔ ${n.alerts.length ? n.alerts.length + " active" : "No active warnings"}</span> <span class="muted">checked ${n.updated ? tStr(n.updated) : "--"}</span>`);
+    const s = await (await api("/api/sync/status")).json();
+    let txt;
+    if (!s.active) txt = '<span class="muted">Off, or Station ID / token not set.</span>';
+    else if (s.error) txt = `<span class="bad">✖ ${esc(s.error)}</span>`;
+    else txt = `<span class="ok">✔</span> ` + (s.backfill_done ? `History complete${s.station_since ? " back to " + s.station_since : ""}.`
+      : `Working back… now at ${s.back_to || "today"}${s.station_since ? " (station registered " + s.station_since + ")" : ""}.`)
+      + ` <span class="muted">Gaps checked ${s.last_catchup ? tStr(s.last_catchup) : "--"}; ${s.filled_recent + s.filled_backfill} minutes added this session.</span>`;
+    setHtml("syncStatus", txt);
+  } catch (e) { }
+}
+const setHtml = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
+$("pushTest").addEventListener("click", async () => {
+  await saveSettings();
+  setHtml("pushStatus", "Sending…");
+  const r = await (await api("/api/push/test", { method: "POST" })).json();
+  setHtml("pushStatus", r.ok ? `<span class="ok">✔ Sent. ${esc(r.message)}</span>` : `<span class="bad">✖ ${esc(r.message)}</span>`);
+});

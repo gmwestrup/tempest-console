@@ -6,6 +6,30 @@ into the next version's section, and the release uses that section as its notes.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- **Automatic history sync.** When the station ID and token are set, gaps
+  (for example while the PC was off) are filled from the Tempest cloud every
+  15 minutes, and history is quietly filled back to the day the station was
+  registered. Only missing minutes are added. Status is shown in Settings.
+- **Phone alerts.** Every alert can also go to the free ntfy app, or to a
+  Discord, Telegram or other webhook. A test button checks the setup.
+  Messages carry only the alert text, never keys or passwords.
+- **National Weather Service watches and warnings** (US) for the station's
+  location, shown as a colored banner on every tab. New warnings of the
+  chosen severity or higher pop up and go to the phone once each.
+- The `%NOAAEvent%` website tag now shows the current NWS headline.
+
+### Fixed
+- Importing Weather Display logs for days already recorded could count that
+  rain twice. Imports now keep minutes that are already in the database.
+- Connection problems now show a plain message instead of a Python error.
+
+### Thanks
+- Automatic sync, phone alerts and NWS warnings were inspired by
+  [StormDesk](https://github.com/d4vid87/stormdesk) (MIT). No code was copied.
+
 ## [1.0.0] - 2026-12-28
 
 First public release.

@@ -31,6 +31,7 @@
   </div>
 </header>
 
+<div id="nwsBar" class="nws-bar hidden"></div>
 <div id="alertBar" class="alert-bar hidden"></div>
 
 <!-- ============================================================ LIVE -->
@@ -312,7 +313,28 @@
       <label>Keep history (days, 0 = forever) <input name="history.keep_days" type="number" min="0"></label>
     </div>
     <div class="card">
+      <div class="label">Phone alerts &amp; weather warnings</div>
+      <label class="chk"><input type="checkbox" name="push.enabled"> Send alerts to my phone or chat</label>
+      <small class="muted">Every alert (lightning, wind, temperature, rain, NWS warnings) is also sent here. Messages contain only the alert text, never your keys or passwords.</small>
+      <label>ntfy topic <input name="push.ntfy_topic" placeholder="a-long-unguessable-name"><small>Install the free <b>ntfy</b> app on your phone and subscribe to the same topic. On ntfy.sh the topic name is the only protection, so make it long and unguessable.</small></label>
+      <label>ntfy server <input name="push.ntfy_server" placeholder="https://ntfy.sh"></label>
+      <label>ntfy access token (optional) <input name="push.ntfy_token" type="password"></label>
+      <label>Webhook URL (optional) <input name="push.webhook_url" type="password" placeholder="Discord or Telegram webhook, or any URL"><small>Discord and Telegram URLs are recognized automatically; anything else gets a JSON POST of title, body, category and time.</small></label>
+      <button class="btn small" type="button" id="pushTest">Send a test alert</button>
+      <div id="pushStatus" class="fstatus"></div>
+      <hr style="border-color:var(--line);margin:14px 0">
+      <label class="chk"><input type="checkbox" name="nws.enabled"> Show US National Weather Service watches &amp; warnings</label>
+      <label>Notify for warnings that are at least
+        <select name="nws.notify_min_severity"><option value="Extreme">Extreme</option><option value="Severe">Severe (recommended)</option><option value="Moderate">Moderate</option><option value="Minor">Minor (all)</option></select>
+        <small>Uses your station's latitude/longitude. Lower-severity items still show in the banner and Events tab.</small></label>
+      <div id="nwsStatus" class="fstatus"></div>
+    </div>
+    <div class="card">
       <div class="label">Import history</div>
+      <label class="chk"><input type="checkbox" name="history.auto_sync"> Automatically fill history from the Tempest cloud</label>
+      <small class="muted">Fills any gap while this PC was off, and works back to the day your station was registered. Only missing minutes are added. Needs Station ID + token.</small>
+      <div id="syncStatus" class="fstatus"></div>
+      <hr style="border-color:var(--line);margin:14px 0">
       <label>Weather Display logs folder <input id="impFolder" placeholder="C:\wdisplay\logfiles"><small>Imports every MMYYYYlg.txt (plus solar/UV). Safe to run again later; on switch-over day it fills in the most recent days.</small></label>
       <label>Only from (optional) <input id="impSince" type="date"></label>
       <button class="btn small" type="button" id="impWd">Import Weather Display logs</button>

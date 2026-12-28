@@ -58,8 +58,14 @@ class Engine:
         self.last_rain_start = None
         self._alert_last = {}
         self.raw_strikes_seen = 0
+        from .push import Pusher
+        self.pusher = Pusher(config)
         from .lightning import CloudLightning
+        from .cloudsync import CloudSync
+        from .nws import NWSAlerts
         self.lightning = CloudLightning(self)
+        self.sync = CloudSync(self)
+        self.nws = NWSAlerts(self)
         self.wddata = None
         self._stop = threading.Event()
 
@@ -68,6 +74,8 @@ class Engine:
         for target in (self._udp_loop, self._forecast_loop, self._housekeeping_loop):
             threading.Thread(target=target, daemon=True, name=target.__name__).start()
         self.lightning.start()
+        self.sync.start()
+        self.nws.start()
 
     def stop(self):
         self._stop.set()
@@ -395,18 +403,21 @@ class Engine:
         }
 
     # ------------------------------------------------------------- alerts --
-    def _alert(self, key, title, message):
+    def _alert(self, key, title, message, category="alert", cooldown=True, push=True):
         a = self.cfg["alerts"]
-        if not a.get("enabled"):
+        if not a.get("enabled") and category == "alert":
             return
         now = time.time()
-        if now - self._alert_last.get(key, 0) < int(a.get("cooldown_minutes", 30)) * 60:
+        if cooldown and now - self._alert_last.get(key, 0) < int(a.get("cooldown_minutes", 30)) * 60:
             return
         self._alert_last[key] = now
         self.store.add_event(now, "alert", f"{title}: {message}")
-        self.hub.publish("alert", {"title": title, "message": message, "time": int(now)})
+        self.hub.publish("alert", {"title": title, "message": message, "time": int(now),
+                                   "category": category})
         if a.get("desktop_notifications"):
             notify(title, message)
+        if push:
+            self.pusher.send(f"{self.cfg['station']['name']}: {title}", message, category)
 
     def check_alerts(self, s):
         a, u = self.cfg["alerts"], s["units"]

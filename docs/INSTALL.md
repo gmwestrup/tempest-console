@@ -86,6 +86,9 @@ without them.
 | **Units** | Temperature, wind, pressure, rain and distance. All data is stored in metric, so you can change units at any time. |
 | **Alerts** | Thresholds for lightning distance, gusts, low/high temperature and rain rate, plus how often an alert may repeat. |
 | **Lightning data** | *Tempest cloud* (recommended) uses WeatherFlow's validated strikes; *Local sensor* uses the hub's raw, unfiltered strikes. |
+| **Phone alerts** | Install the free **ntfy** app, subscribe to a long, hard-to-guess topic name, and enter the same name here. Or paste a Discord/Telegram webhook URL. Use **Send a test alert** to check. |
+| **NWS watches & warnings** | US only. Shows warnings for your latitude/longitude; choose which severity also alerts you. |
+| **Automatically fill history** | On by default. Fills gaps and older history from your Tempest account. |
 | **Let phones/tablets view the dashboard** | Shares the dashboard with your local network (read-only from other devices). Needs a restart. |
 
 ## Where your data lives

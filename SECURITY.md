@@ -23,6 +23,10 @@ in `config.json` in the data folder (`%APPDATA%\TempestConsole` on Windows, the
 way you would any file with passwords in it. The dashboard never sends these
 values back to the browser; they show as `********`.
 
+The ntfy topic, ntfy token and webhook URL are treated the same way. On the
+public ntfy.sh server anyone who knows the topic name can read the messages,
+so pick a long, random topic. Phone messages contain only the alert text.
+
 A few networks only accept unencrypted uploads (AWEKAS, Weathercloud and
 CWOP). Their station keys travel
 unencrypted, exactly as they do from Weather Display and other station
